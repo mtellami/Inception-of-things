@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/mtellami/IOT.git
+    repoURL: https://github.com/mtellami/mtellami-IOT.git
     targetRevision: main
     path: p3/confs/workload
   destination:

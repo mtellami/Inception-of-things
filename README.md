@@ -10,10 +10,10 @@ On an x86-64 Linux host with QEMU/KVM, libvirt, UEFI firmware (OVMF), Python 3, 
 bash environment/create-vm.sh
 ssh -i environment/.state/id_ed25519 -p 2222 -o UserKnownHostsFile=environment/.state/known_hosts iot@127.0.0.1
 # Create a key, add the printed line to GitHub (Settings > SSH and GPG keys), then clone.
-# Without a key, clone https://github.com/mtellami/IOT.git instead (read-only).
+# Without a key, clone https://github.com/mtellami/mtellami-IOT.git instead (read-only).
 ssh-keygen -t ed25519
 cat ~/.ssh/id_ed25519.pub
-git clone git@github.com:mtellami/IOT.git ~/IOT
+git clone git@github.com:mtellami/mtellami-IOT.git ~/IOT
 cd ~/IOT
 ls -l /dev/kvm
 virsh -c qemu:///system list --all
@@ -107,7 +107,7 @@ docker info
 ./p3/scripts/verify.sh v1
 ```
 
-Argo CD watches the `p3/confs/workload` folder of this public repository, [mtellami/IOT](https://github.com/mtellami/IOT), on the main branch. Only pushed changes are deployed.
+Argo CD watches the `p3/confs/workload` folder of this public repository, [mtellami/mtellami-IOT](https://github.com/mtellami/mtellami-IOT), on the main branch. Only pushed changes are deployed.
 
 ```mermaid
 flowchart LR
