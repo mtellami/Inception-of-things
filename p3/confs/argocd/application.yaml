@@ -6,9 +6,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/mtellami/mtellami-iot-gitops.git
+    repoURL: https://github.com/mtellami/IOT.git
     targetRevision: main
-    path: .
+    path: p3/confs/workload
   destination:
     server: https://kubernetes.default.svc
     namespace: dev

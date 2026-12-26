@@ -103,13 +103,11 @@ vagrant halt
 cd ~/IOT
 # Only on a VM not set up by create-vm.sh: ./p3/scripts/install-tools.sh, then reconnect.
 docker info
-gh auth login
-./p3/scripts/init-github.sh
 ./p3/scripts/setup.sh
 ./p3/scripts/verify.sh v1
 ```
 
-The public repository is [mtellami/mtellami-iot-gitops](https://github.com/mtellami/mtellami-iot-gitops). Its main branch is initialized with the supplied workload. The initializer preserves existing history on reruns.
+Argo CD watches the `p3/confs/workload` folder of this public repository, [mtellami/IOT](https://github.com/mtellami/IOT), on the main branch. Only pushed changes are deployed.
 
 ```mermaid
 flowchart LR
@@ -143,14 +141,12 @@ ssh -i environment/.state/id_ed25519 -p 2222 -o UserKnownHostsFile=environment/.
 ### Live defense
 
 ```bash
-cd ~/IOT/p3/.state/gitops
-git pull --ff-only
-sed -i 's|wil42/playground:v1|wil42/playground:v2|' deployment.yaml
-git add deployment.yaml
-git commit -m 'Deploy playground v2'
-gh auth setup-git
-git push
 cd ~/IOT
+git pull --ff-only
+sed -i 's|wil42/playground:v1|wil42/playground:v2|' p3/confs/workload/deployment.yaml
+git add p3/confs/workload/deployment.yaml
+git commit -m 'Deploy playground v2'
+git push
 ./p3/scripts/verify.sh v2
 curl http://localhost:8888/
 ```
@@ -158,10 +154,9 @@ curl http://localhost:8888/
 The verification waits for Argo CD to report Healthy and Synced, checks the deployment image and confirms the application's HTTP response. No manual sync is required. To show rollback:
 
 ```bash
-cd ~/IOT/p3/.state/gitops
+cd ~/IOT
 git revert --no-edit HEAD
 git push
-cd ~/IOT
 ./p3/scripts/verify.sh v1
 ```
 
