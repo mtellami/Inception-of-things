@@ -7,6 +7,11 @@ grep -Eq '(^| )(vmx|svm)( |$)' /proc/cpuinfo
 virsh -c qemu:///system list --all
 vagrant --version
 vagrant plugin list
+docker info --format 'Docker {{.ServerVersion}}'
+k3d version
+kubectl version --client
+argocd version --client --short
+gh --version
 getent hosts vagrant.almalinux.org
 curl -fsSL --connect-timeout 10 --max-time 30 https://vagrant.almalinux.org/almalinux/10-x86_64_v2.json -o /dev/null
 ip -4 route

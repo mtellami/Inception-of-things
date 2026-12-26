@@ -4,30 +4,30 @@ Kubernetes lab for the 42 Inception-of-Things subject, version 4.1. The three ma
 
 ## Evaluation VM
 
-On an x86-64 Linux host with QEMU/KVM, libvirt, UEFI firmware (OVMF), genisoimage and Python 3 installed:
+On an x86-64 Linux host with QEMU/KVM, libvirt, UEFI firmware (OVMF), Python 3, SSH and either genisoimage or xorriso installed:
 
 ```bash
 bash environment/create-vm.sh
-ssh -i environment/.state/id_ed25519 -p 2222 iot@127.0.0.1
-sudo cloud-init status --wait
+ssh -i environment/.state/id_ed25519 -p 2222 -o UserKnownHostsFile=environment/.state/known_hosts iot@127.0.0.1
+# Create a key, add the printed line to GitHub (Settings > SSH and GPG keys), then clone.
+# Without a key, clone https://github.com/mtellami/IOT.git instead (read-only).
+ssh-keygen -t ed25519
+cat ~/.ssh/id_ed25519.pub
+git clone git@github.com:mtellami/IOT.git ~/IOT
+cd ~/IOT
 ls -l /dev/kvm
 virsh -c qemu:///system list --all
 vagrant --version
 getent hosts vagrant.almalinux.org
 ```
 
-The bootstrap uses Debian's official generic cloud image, verifies its SHA512 checksum, expands its sparse disk to 50 GB and boots with six virtual CPUs, 14 GiB RAM and host CPU passthrough. The cloud-init configuration installs Vagrant, the libvirt plugin, Git, SSH and utilities. Use the generated SSH key, which is stored in the ignored environment state directory.
+The bootstrap uses Debian's official generic cloud image, verifies its SHA512 checksum, expands its sparse disk to 50 GB and boots with up to six virtual CPUs (never more than the host has by default), 4 GiB RAM and host CPU passthrough. Set `IOT_VM_CPUS` and `IOT_VM_RAM` (MiB) to override the size when creating the VM. The bonus needs more memory, for example `IOT_VM_RAM=14336`. The cloud-init configuration installs Vagrant, the libvirt plugin, Git, SSH and utilities. Use the generated SSH key, which is stored in the ignored environment state directory.
 
-Copy the working tree into the VM from the physical host:
+After cloud-init finishes, the script installs Docker, K3d, kubectl, the Argo CD CLI and `gh` using `p3/scripts/install-tools.sh`. It sets up the environment only and does not copy the project source, so clone the repository inside the VM. Run the script again to start a stopped VM or finish an interrupted setup. The tools are reinstalled only when their installer or versions change.
 
-```bash
-rsync -av --exclude=.git --exclude=.state --exclude=.vagrant \
-  -e 'ssh -i environment/.state/id_ed25519 -p 2222' ./ iot@127.0.0.1:~/IOT/
-```
+The VM boots Debian's cloud kernel by default, which includes the KVM, TUN and bridge modules that nested guests need. No reboot is required before starting them.
 
-If the VM is still running the cloud kernel after cloud-init installs the standard Debian kernel, reboot it with `sudo reboot` and reconnect before starting nested guests.
-
-Run `./environment/verify.sh` inside the copied project to check KVM access, Vagrant, libvirt, DNS and internet access. All remaining commands run inside the evaluation VM from `~/IOT`, except where indicated. If libvirt access fails, log out and back in after cloud-init finishes so the new groups take effect.
+Run `./environment/verify.sh` inside the cloned project to check KVM access, Vagrant, libvirt, Docker, the Kubernetes tools, DNS and internet access. All remaining commands run inside the evaluation VM from `~/IOT`, except where indicated. If libvirt access fails, log out and back in after cloud-init finishes so the new groups take effect.
 
 ```mermaid
 flowchart TD
@@ -41,34 +41,24 @@ flowchart TD
 ## Part 1 — K3s
 
 ```bash
-cd p1
+cd ~/IOT/p1
 vagrant up --provider=libvirt
-./scripts/verify.sh
-vagrant ssh mtellamiS
-kubectl get nodes -o wide
-exit
-vagrant ssh mtellamiSW
-ip a
-exit
+vagrant ssh mtellamiS -c 'hostname; ip -4 -br a show eth1; kubectl get nodes -o wide; kubectl get pods -A'
+vagrant ssh mtellamiSW -c 'hostname; ip -4 -br a show eth1; systemctl is-active k3s-agent'
 ```
 
-The provisioning process installs the AlmaLinux kernel modules and reboots each guest before starting K3s. The server and worker use dedicated interfaces at 192.168.56.110 and 192.168.56.111. Vagrant manages SSH keys. Kubernetes node names are lowercase while the VM hostnames use the required capital suffixes. K3s bundles kubectl and installs a systemd service for each role. The private join token is persisted in `p1/.state/`.
+Expect both nodes `Ready`, every pod `Running` and the agent `active`. Pods can need a minute after `vagrant up` returns.
 
-The controller defaults to 2 CPUs and 2048 MiB because its API timed out with both nodes joined at 1 CPU and 1024 MiB. The worker defaults to 1 CPU and 1024 MiB. The allocation is configurable; power down the guests before changing resources:
+Each machine is provisioned in two steps:
 
-```bash
-vagrant halt
-# Debian's packaged vagrant-libvirt 0.12.2 may fail to resize a stopped domain.
-# Update the persistent domain configuration before restarting an existing server.
-virsh -c qemu:///system setmaxmem p1_mtellamiS 2097152 --config
-virsh -c qemu:///system setmem p1_mtellamiS 2097152 --config
-virsh -c qemu:///system setvcpus p1_mtellamiS 2 --maximum --config
-virsh -c qemu:///system setvcpus p1_mtellamiS 2 --config
-IOT_SERVER_CPUS=2 IOT_SERVER_RAM=2048 vagrant up --provider=libvirt
-./scripts/verify.sh
-```
+1. `scripts/prepare.sh` sets the static address on `eth1` and installs the netfilter kernel modules that K3s networking needs. Vagrant 2.3.8 does not apply static addresses on AlmaLinux 10, so the Vagrantfile uses `auto_config: false`. The machine then reboots into the updated kernel.
+2. `scripts/server.sh` or `scripts/worker.sh` installs K3s in server or agent mode. The worker waits for the server first.
 
-Demonstrate restart and reprovisioning with `vagrant reload`, `vagrant provision`, and the verification script. Stop with `vagrant halt` before starting Part 2.
+The server is 192.168.56.110 and the worker is 192.168.56.111. Vagrant manages SSH keys. Kubernetes node names are lowercase while the VM hostnames use the required capital suffixes. The two machines share a fixed lab token from the Vagrantfile. The box and K3s versions are pinned. Part 1 uses nftables for kube-proxy and disables Traefik.
+
+The server has 2 CPUs and 1792 MiB because its API timed out with 1 CPU and 1024 MiB. The worker has 1 CPU and 1024 MiB. To change the sizes, edit the Vagrantfile, then run `vagrant destroy -f` and `vagrant up`.
+
+Stop with `vagrant halt` before starting Part 2, which uses the same server address.
 
 ## Part 2 — Ingress
 
@@ -107,12 +97,11 @@ vagrant halt
 
 ## Part 3 — GitOps
 
-Install Docker Engine 29.10.1 from its official apt repository, K3d 5.9.0, kubectl 1.36.8 and Argo CD 3.6.7. The K3s VMs and K3d use K3s 1.36.8+k3s1, and the Vagrant box is AlmaLinux 10.3.20261207.
+`create-vm.sh` already installs Docker Engine 29.10.1 from its official apt repository, K3d 5.9.0, kubectl 1.36.8 and Argo CD 3.6.7. The K3s VMs and K3d use K3s 1.36.8+k3s1, and the Vagrant box is AlmaLinux 10.3.20261207.
 
 ```bash
 cd ~/IOT
-./p3/scripts/install-tools.sh
-# Reconnect to SSH if Docker group membership was just added.
+# Only on a VM not set up by create-vm.sh: ./p3/scripts/install-tools.sh, then reconnect.
 docker info
 gh auth login
 ./p3/scripts/init-github.sh
@@ -146,7 +135,7 @@ kubectl --context k3d-iot-p3 -n argocd get secret argocd-initial-admin-secret -o
 From the physical host, use an SSH tunnel to view the services locally:
 
 ```bash
-ssh -i environment/.state/id_ed25519 -p 2222 -N \
+ssh -i environment/.state/id_ed25519 -p 2222 -o UserKnownHostsFile=environment/.state/known_hosts -N \
   -L 8080:localhost:8080 -L 8888:localhost:8888 -L 8081:localhost:8081 \
   iot@127.0.0.1
 ```
@@ -271,6 +260,8 @@ Run `vagrant destroy -f` from the appropriate part to remove its VMs. To remove 
 
 Shut down the outer VM from the physical host with `virsh -c qemu:///session shutdown iot-evaluation`. Start it again with `environment/create-vm.sh`.
 
+To permanently remove the evaluation VM, nested guests, disk and generated SSH keys, run `./environment/destroy-vm.sh` on the host and type `yes`. Use `--dry-run` to preview or `--yes` to skip confirmation. After 30 seconds the script forces shutdown if necessary. The host group lookup cache is retained.
+
 ## Concepts
 
 - K3s packages Kubernetes, its runtime and commonly required components for lightweight nodes. The server runs the control plane and the agent runs workloads.
@@ -294,6 +285,6 @@ The following checks were performed on the Debian 13 evaluation VM on December 1
 | Environment | Observed result |
 |---|---|
 | Evaluation VM | Nested KVM access, libvirt, Vagrant and official box-catalog DNS/HTTPS verified. |
-| Part 1 | Both nodes Ready at their required addresses, with working SSH and services. VM restart and repeat provisioning preserved the two nodes. The initial guest kernel needed an update and reboot, and the controller was resized to 2 CPU / 2 GiB after API timeouts. |
+| Part 1 | Rebuilt on December 26, 2026 using only `vagrant up`. Both nodes Ready at their required addresses, with working SSH and all system pods running. DNS and service access worked from a pod on each node, and pods communicated across nodes. |
 | Part 2 | Fresh Vagrant provisioning completed. All four Host-header requests returned the expected pages, deployment availability was 1/3/1, and requests reached each of the three App 2 pods. Deleting one App 2 pod produced a new Ready replica and the checks passed again. |
 | Part 3 | Docker 29.10.1, K3d 5.9.0, kubectl 1.36.8 and Argo CD 3.6.7 installed. Argo CD was Healthy and Synced at the initial v1 revision, GitHub commit `85b55de` automatically deployed v2, and revert `c247868` restored v1. A manual image drift was repaired by self-healing, and the HTTPS dashboard version endpoint responded. |

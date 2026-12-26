@@ -1,5 +1,5 @@
 .vagrant/
-.state/
+.state
 *.qcow2
 *.box
 *.iso
