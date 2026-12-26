@@ -179,7 +179,7 @@ cd ~/IOT
 ./bonus/scripts/verify.sh v1
 ```
 
-The setup stops Part 3, creates the separate `iot-bonus` cluster, installs GitLab CE 19.6.4 in the `gitlab` namespace, initializes a public local repository and configures Argo CD. GitLab requests 8 GiB of memory; allow up to 30 minutes for initialization after its image has downloaded. The bootstrap wait allows up to 60 minutes including the image download.
+The setup stops Part 3, creates the separate `iot-bonus` cluster, installs GitLab CE 19.7.0 in the `gitlab` namespace, initializes a public local repository and configures Argo CD. GitLab requests 8 GiB of memory; allow up to 30 minutes for initialization after its image has downloaded. The bootstrap wait allows up to 60 minutes including the image download.
 
 ```mermaid
 flowchart LR
@@ -271,7 +271,7 @@ To permanently remove the evaluation VM, nested guests, disk and generated SSH k
 - [K3s releases](https://github.com/k3s-io/k3s/releases)
 - [K3d v5.9.0](https://github.com/k3d-io/k3d/releases/tag/v5.9.0)
 - [Argo CD Kubernetes compatibility](https://argo-cd.readthedocs.io/en/stable/operator-manual/tested-kubernetes-versions/)
-- [GitLab CE 19.6.4 release](https://docs.gitlab.com/releases/patches/patch-release-gitlab-19-6-4-released/)
+- [GitLab 19.7 release](https://docs.gitlab.com/releases/19/gitlab-19-7-released/)
 
 ## Implementation verification
 

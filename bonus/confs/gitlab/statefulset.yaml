@@ -17,7 +17,7 @@ spec:
       terminationGracePeriodSeconds: 120
       containers:
         - name: gitlab
-          image: gitlab/gitlab-ce:19.6.4-ce.0
+          image: gitlab/gitlab-ce:19.7.0-ce.0
           envFrom:
             - configMapRef:
                 name: gitlab-config
